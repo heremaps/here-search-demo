@@ -209,6 +209,8 @@ class OneBoxMap(OneBoxControlsMixin, OneBoxResultsMixin, UserProfileMixin, OneBo
         self._orig_set_mins_from_pos = _route.set_mins_from_pos
         _route.set_travel_time_option = self._set_minimal_detour_with_refresh
         _route.set_mins_from_pos = self._set_mins_from_pos_with_clear_results
+        self._orig_set_within_mins = _route.set_within_mins
+        _route.set_within_mins = self._set_within_mins_with_clear_results
 
         _route.on_drawn(self._clear_results_on_route_change)
         _route.on_removed(self._clear_results_on_route_change)
@@ -335,7 +337,7 @@ class OneBoxMap(OneBoxControlsMixin, OneBoxResultsMixin, UserProfileMixin, OneBo
             polyline=route.search_flexpolyline,
             width=route.width,
             all_along=route.all_along,
-            route_waypoints=route.current_waypoints,
+            route_waypoints=route.search_waypoints,
             language=self.preferred_language,
             x_headers=self.x_headers,
             share_experience=self.user_profile.share_experience,

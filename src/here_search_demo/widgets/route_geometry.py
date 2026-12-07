@@ -123,6 +123,22 @@ def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return _EARTH_RADIUS_M * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
+def nearest_waypoint_index(waypoints: Sequence[_LatLon], lat: float, lon: float) -> int:
+    """Return the index of the waypoint closest to ``(lat, lon)`` (squared-distance proxy).
+
+    The whole route is scanned, so on a route that passes twice near ``(lat, lon)`` the
+    closer pass wins, and the earlier one on a tie.
+    """
+    best_idx = 0
+    best_d2 = float("inf")
+    for i, (wp_lat, wp_lon) in enumerate(waypoints):
+        d2 = (lat - wp_lat) ** 2 + (lon - wp_lon) ** 2
+        if d2 < best_d2:
+            best_d2 = d2
+            best_idx = i
+    return best_idx
+
+
 def elapsed_sec_at_position(spans: list, waypoints: list, lat: float, lon: float) -> float:
     """Return the elapsed seconds from the route start to the waypoint closest to ``(lat, lon)``.
 
@@ -131,14 +147,7 @@ def elapsed_sec_at_position(spans: list, waypoints: list, lat: float, lon: float
     **first** waypoint of span *i*, so span *i* covers the waypoints up to
     ``spans[i + 1]['offset']`` (the last waypoint for the last span).
     """
-    # Find the closest waypoint by squared Euclidean distance (fast proxy).
-    min_dist2 = float("inf")
-    closest_idx = 0
-    for i, wp in enumerate(waypoints):
-        d2 = (lat - wp[0]) ** 2 + (lon - wp[1]) ** 2
-        if d2 < min_dist2:
-            min_dist2 = d2
-            closest_idx = i
+    closest_idx = nearest_waypoint_index(waypoints, lat, lon)
 
     elapsed = 0.0
     last_index = len(waypoints) - 1
@@ -188,6 +197,27 @@ def position_at_x_sec_ahead(spans: list, waypoints: list, elapsed: float, x_sec:
             return pts[-1]
         acc += span_dur
     return waypoints[-1]
+
+
+def route_window(spans: list, waypoints: list, lat: float, lon: float, x_sec: float) -> list[tuple[float, float]]:
+    """Return the part of the route that is driven in the ``x_sec`` seconds after ``(lat, lon)``.
+
+    The window starts at the waypoint closest to ``(lat, lon)`` and ends at the waypoint
+    closest to the point ``x_sec`` seconds further along the route (see
+    :func:`position_at_x_sec_ahead`), searched from the start of the window onward so a
+    route passing twice near the same place is not cut short. It ends at the last
+    waypoint when the route is shorter.
+    """
+    if not waypoints:
+        return []
+    start_idx = nearest_waypoint_index(waypoints, lat, lon)
+    elapsed = elapsed_sec_at_position(spans, waypoints, lat, lon)
+    end_lat, end_lon = position_at_x_sec_ahead(spans, waypoints, elapsed, x_sec)
+    end_idx = min(
+        range(start_idx, len(waypoints)),
+        key=lambda i: (end_lat - waypoints[i][0]) ** 2 + (end_lon - waypoints[i][1]) ** 2,
+    )
+    return list(waypoints[start_idx : max(end_idx, start_idx + 1) + 1])
 
 
 def _do_simplify_polyline(

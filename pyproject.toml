@@ -67,7 +67,7 @@ pyodide_notebook_build = [
   "libarchive-c",
   # jl-forge drives the generic JupyterLite build steps (notebooks strip/patch,
   # pyodide install.py) in place of the former jupyterlite_build.* helpers.
-  "jl-forge>=0.8.0",
+  "jl-forge>=0.10,<0.11",
 ]
 pyodide_voici_build = [
     "jupyter_server",
@@ -76,7 +76,7 @@ pyodide_voici_build = [
 	"voici-core==0.10.0",
 	"notebook>=7.5.0,<7.6",
 	"libarchive-c",
-	"jl-forge>=0.8.0",
+	"jl-forge>=0.10,<0.11",
 ]
 dev = [
     "build",
@@ -109,7 +109,7 @@ xeus_build = [
   "libarchive-c",
   # jl-forge drives the generic JupyterLite build steps (notebooks strip,
   # xeus env/mount/pack-config) in place of the former jupyterlite_build.* helpers.
-  "jl-forge>=0.8.0",
+  "jl-forge>=0.10,<0.11",
 ]
 
 [tool.setuptools]

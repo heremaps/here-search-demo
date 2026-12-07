@@ -229,3 +229,13 @@ def test_merge_sections_returns_single_section_unchanged():
 def test_split_at_rejects_a_single_section():
     with pytest.raises(ValueError, match="at least two sections"):
         RoutingAPI.split_at([_sec([(52.0, 13.0), (51.5, 12.0)], 100, 1000)], 52.0, 13.0)
+
+
+def test_build_routes_request_departure_time_option_and_override():
+    assert "departureTime" not in _api()._build_routes_request((52.5, 13.4), (52.4, 13.0)).params
+
+    api = _api(options=RoutingOptions(departure_time="2026-12-07T08:00:00+01:00"))
+    assert api._build_routes_request((52.5, 13.4), (52.4, 13.0)).params["departureTime"] == "2026-12-07T08:00:00+01:00"
+
+    request = api._build_routes_request((52.5, 13.4), (52.4, 13.0), departureTime="any")
+    assert request.params["departureTime"] == "any"

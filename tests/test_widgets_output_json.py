@@ -187,9 +187,11 @@ class TestSearchResultJson:
         from ipywidgets import Output
 
         assert isinstance(result, Output)
-        # Verify _vicinity was injected
-        assert response_data["items"][0]["_vicinity"] == "test vicinity"
-        assert response_data["items"][1]["_vicinity"] == "other vicinity"
+        # Verify _vicinity was injected into the displayed copy, not the source data
+        displayed = mock_ijson.call_args_list[0].args[0]
+        assert displayed["items"][0]["_vicinity"] == "test vicinity"
+        assert displayed["items"][1]["_vicinity"] == "other vicinity"
+        assert "_vicinity" not in response_data["items"][0]
 
     def test_pool_recycling_on_exhaustion(self):
         """Test pool is recycled when exhausted."""

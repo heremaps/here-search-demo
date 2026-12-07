@@ -95,6 +95,68 @@ For how the anchor time and the future position are computed, see the
 > point you will reach in 45 minutes, and the search corridor is trimmed to
 > start from that future position.
 
+### within min
+
+The **within min** text field limits the search to the next N driving
+minutes of the route after the search centre, that is after **pos on route**
+moved by **min from pos**. With **min from pos** `30` and **within min** `30`,
+results come from the stretch driven between 30 and 60 minutes from your
+position.
+
+![min from pos moves the search centre 30 minutes ahead; within min keeps the next 30 minutes of route, split in two slices of at least 20 km with all along](../route_window.svg)
+
+In the drawing, the 30-minute window is about 45&nbsp;km at motorway speed,
+so with **all along** it is searched as 2 slices of at least 20&nbsp;km (see
+*Spreading results across the whole remaining route* below).
+Without **all along**, or for a window shorter than 40&nbsp;km, it is one
+corridor call. The greyed parts of the route are not searched.
+
+| Field value | Search corridor |
+|-------------|-----------------|
+| *(empty)* | From the search centre up to the destination |
+| `N` | From the search centre to the point N driving minutes further along the route |
+
+The app reads the driving time at each route point from the route spans, the
+same data **min from pos** uses, and sends the Search API only the corridor
+of that stretch. Results therefore lie beside that stretch, within the corridor
+**width**. That limits where a place is, not how long it takes to reach it: a
+place beside the 19th minute may need a few more minutes to leave the road.
+
+When **travel time** is on, results that take more than N minutes to reach
+from the search centre (`dur_to`) are dropped as well, so fewer results than
+requested can be shown.
+
+It combines with **all along**: results are then spread across the window
+instead of the whole remaining route, and the window is split into slices
+only when it is long enough (more than 1&nbsp;km per result, slices of at
+least 20&nbsp;km).
+
+No extra API call is made. Changing the value clears the displayed results.
+
+### depart
+
+The **depart** text field sets when the trip starts, so that routes use
+the HERE Routing API's predictive traffic for that time instead of the
+traffic of right now. It is sent as the `departureTime` parameter.
+
+| Field value | Traffic used |
+|-------------|--------------|
+| *(empty)* or `now` | Current traffic (the API default) |
+| ISO date-time, e.g. `2026-12-07T08:00` | Predicted traffic at that time. Without a UTC offset (`+01:00`, `Z`) the time is read as local time at the route start |
+| `any` | No time-dependent traffic |
+
+Text that is not one of these values is ignored and the previous value is kept.
+
+Changing the value fetches the route again, because span durations, and
+therefore the **min from pos** future position, depend on traffic. Each
+**travel time** detour route starts at the search position, so it departs at
+the trip start plus the driving time to that position: with `08:00` and
+**min from pos** `45`, detours are computed for about 08:45. The value is kept
+when the route is removed.
+
+> **Example:** Rotterdam → Amsterdam takes about 71 minutes when leaving on a
+> Monday at 08:00, and about 50 minutes at 03:00.
+
 > **Note:** `with=recommendPlaces` is automatically disabled whenever a route
 > is active because the two features are mutually exclusive in the Search API.
 > The 100-result backend limit that `recommendPlaces` requires is therefore
@@ -115,7 +177,9 @@ be combined.
 | ☑ on  | `ranking=excursionDistance` | Server pre-sorts results by excursion distance from the corridor |
 
 When **all along** is on the Search API itself ranks results by how far out
-of the way they are, cheaply and without extra network calls.
+of the way they are, cheaply and without extra network calls. The searched
+stretch is the whole remaining route, or only the **within min** window when
+that field is set.
 
 #### Spreading results across the whole remaining route
 
@@ -125,10 +189,15 @@ along a route. Whenever the **remaining** route — from your current position
 to the destination, not the full start-to-stop route — is long enough
 relative to the number of requested results (more than 1&nbsp;km of
 remaining route per result), the app instead splits that remaining route
-into up to 20 equal-length slices, searches each slice's corridor in
+into equal-length slices, searches each slice's corridor in
 parallel, and merges the results: one pick per slice first, then any slice
 that came back empty has its slot redistributed to whichever other slice has
 the next-best backup candidate.
+
+There is at most one slice per requested result and at most 20 slices, and
+each slice is at least 20&nbsp;km long, so a stretch shorter than 40&nbsp;km
+is searched in one call. A 60-minute motorway **within min** window of about
+90&nbsp;km gets 4 slices.
 
 ![Route-stratified POI selection with an empty slice](../sliced_route.jpg)
 

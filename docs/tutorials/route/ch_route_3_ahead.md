@@ -45,7 +45,7 @@ For the complete reference, see the [API reference](../../reference/api_referenc
    :no-index:
 
 .. autoclass:: here_search_demo.route_engine.RouteEngine
-   :members: set_mins_from_pos, set_current_position, search_at_position
+   :members: set_mins_from_pos, set_within_mins, set_current_position, search_at_position
    :no-index:
 
 .. autoclass:: here_search_demo.api.API

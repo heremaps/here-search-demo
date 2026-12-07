@@ -65,6 +65,23 @@ accumulated great-circle length:
 :language: python
 ```
 
+## `within min` window
+
+The waypoints driven in the `within min` minutes after the search centre:
+
+```{literalinclude} ../../src/here_search_demo/widgets/route_geometry.py
+:pyobject: route_window
+:language: python
+```
+
+The engine swaps the search corridor for that window whenever the route, the
+search centre or the value changes:
+
+```{literalinclude} ../../src/here_search_demo/route_engine.py
+:pyobject: RouteEngine._apply_within_mins
+:language: python
+```
+
 ## Detour reranking
 
 Excursion distance and ranking key:
@@ -88,10 +105,17 @@ Filtering, scoring and sorting happen in one pass over the results:
 
 ## Route-stratified corridor search
 
-The threshold deciding whether the remaining route is split into slices:
+The threshold deciding whether the remaining route, or the `within min` window, is split into slices:
 
 ```{literalinclude} ../../src/here_search_demo/stratified_search.py
 :pyobject: should_stratify
+:language: python
+```
+
+The number of slices, at least 20&nbsp;km long each:
+
+```{literalinclude} ../../src/here_search_demo/stratified_search.py
+:pyobject: slice_count
 :language: python
 ```
 

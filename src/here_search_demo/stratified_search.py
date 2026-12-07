@@ -33,29 +33,19 @@ from here_search_demo.entity.request import RequestContext
 from here_search_demo.entity.response import Response
 from here_search_demo.entity.response_data import make_response
 from here_search_demo.http import HTTPSession
-from here_search_demo.widgets.route_geometry import haversine_m
+from here_search_demo.widgets.route_geometry import haversine_m, nearest_waypoint_index
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_STRATIFY_THRESHOLD_M = 1_000
 DEFAULT_SLICE_OVER_FETCH_LIMIT = 4
 MAX_SLICES = 20
+#: Shortest slice worth its own search call; a shorter stretch is spread well enough by one call.
+MIN_SLICE_LENGTH_M = 20_000
 REDISTRIBUTION_BUFFER = 2
 
 #: ``(session, polyline_or_None, at_lat, at_lon, limit) -> Response``
 SingleSliceCall = Callable[[HTTPSession, "str | None", float, float, int], Awaitable[Response]]
-
-
-def nearest_waypoint_index(waypoints: Sequence[tuple[float, float]], lat: float, lon: float) -> int:
-    """Return the index of the waypoint closest to ``(lat, lon)`` (squared-distance proxy)."""
-    best_idx = 0
-    best_d2 = float("inf")
-    for i, (wp_lat, wp_lon) in enumerate(waypoints):
-        d2 = (lat - wp_lat) ** 2 + (lon - wp_lon) ** 2
-        if d2 < best_d2:
-            best_d2 = d2
-            best_idx = i
-    return best_idx
 
 
 def trim_to_remaining_route(
@@ -83,6 +73,21 @@ def should_stratify(
     if not remaining_length_m or limit <= 1:
         return False
     return remaining_length_m / limit > threshold_m
+
+
+def slice_count(
+    remaining_length_m: float,
+    limit: int,
+    max_slices: int = MAX_SLICES,
+    min_slice_length_m: float = MIN_SLICE_LENGTH_M,
+) -> int:
+    """Return how many slices to split *remaining_length_m* metres into.
+
+    At most one slice per requested result and *max_slices*, and few enough that
+    each slice is at least *min_slice_length_m* long. ``1`` means no split.
+    """
+    by_length = int(remaining_length_m // min_slice_length_m) if min_slice_length_m > 0 else max_slices
+    return max(1, min(limit, max_slices, by_length))
 
 
 def compute_slice_ranges(waypoints: Sequence[tuple[float, float]], n: int) -> list[tuple[int, int]]:
@@ -226,12 +231,14 @@ async def corridor_search(
     session: HTTPSession,
     threshold_m: float = DEFAULT_STRATIFY_THRESHOLD_M,
     max_slices: int = MAX_SLICES,
+    min_slice_length_m: float = MIN_SLICE_LENGTH_M,
 ) -> Response:
     """Fetch up to *limit* corridor results, stratifying across route slices when worthwhile.
 
     Falls back to a single ``single_call`` invocation (today's behavior) when ``all_along``
     ranking isn't requested, there is no route, the remaining route is too short to bother
-    slicing, or the result count is too low (:func:`should_stratify`) to need spreading out.
+    slicing, the result count is too low (:func:`should_stratify`) to need spreading out, or
+    the route is shorter than two slices of *min_slice_length_m* (:func:`slice_count`).
     Stratification only helps ``ranking=excursionDistance`` results, which is the mode prone
     to bunching every result near one end of the route; default-relevance corridor searches
     are left untouched.
@@ -251,7 +258,9 @@ async def corridor_search(
     if not should_stratify(remaining_length_m, limit, threshold_m):
         return await single_call(session, context.polyline, context.latitude, context.longitude, limit)
 
-    num_slices = min(limit, max_slices)
+    num_slices = slice_count(remaining_length_m, limit, max_slices, min_slice_length_m)
+    if num_slices <= 1:
+        return await single_call(session, context.polyline, context.latitude, context.longitude, limit)
     ranges = compute_slice_ranges(trimmed, num_slices)
     polylines = build_slice_polylines(trimmed, ranges)
     at_positions = slice_at_positions(trimmed, ranges)

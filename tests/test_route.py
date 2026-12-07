@@ -186,7 +186,7 @@ async def test_modify_corridor_width_rebuilds_search_flexpolyline_from_cache(con
     pts = [(48.8, 2.3), (48.9, 2.4)]
     raw = fp_encode(pts)
     controller._current_waypoints = pts
-    controller._route_cache[("route", 48.8, 2.3, 48.9, 2.4)] = {"flexpolyline_raw": raw, "waypoints": pts}
+    controller._route_cache[("route", None, 48.8, 2.3, 48.9, 2.4)] = {"flexpolyline_raw": raw, "waypoints": pts}
 
     with patch.object(controller, "_render_route_widgets", new_callable=AsyncMock):
         controller.modify_corridor_width()
@@ -567,3 +567,47 @@ async def test_draw_corridor_merges_existing_collection_bbox(controller, mock_ma
     (south_west, _north_east) = fit_bounds_mock.call_args[0][0]
     # The south boundary must extend beyond the far-south feature (with padding)
     assert south_west[0] < far_south_lat
+
+
+@pytest.mark.asyncio
+async def test_set_departure_time_refetches_route_only_on_change(controller):
+    controller.set_route_start((48.8, 2.3))
+    controller.set_route_stop((51.5, 0.1))
+    with patch.object(controller, "draw_corridor", new_callable=AsyncMock) as mock_draw:
+        controller.set_departure_time("2026-12-07T08:00:00")
+        assert controller.departure_time == "2026-12-07T08:00:00"
+        await controller.acquisition_task
+        mock_draw.assert_awaited_once()
+
+        controller.set_departure_time("2026-12-07T08:00:00")
+        mock_draw.assert_awaited_once()
+
+
+def test_departure_text_widget_parses_input(controller):
+    widgets = controller.get_text_widgets()
+    assert [w.description for w in widgets] == ["width:", "min from pos:", "within min:", "depart:"]
+    departure_w = widgets[3]
+
+    with patch.object(controller, "set_departure_time") as mock_set:
+        departure_w.value = "2026-12-07T08:00"
+        mock_set.assert_called_once_with("2026-12-07T08:00:00")
+        departure_w.value = "not a time"
+        mock_set.assert_called_once()  # invalid input keeps the previous value
+        departure_w.value = ""
+        mock_set.assert_called_with(None)
+
+
+def test_within_text_widget_sets_window(controller):
+    within_w = controller.get_text_widgets()[2]
+    with patch.object(controller, "set_within_mins") as mock_set:
+        within_w.value = "20"
+        mock_set.assert_called_once_with(20)
+        within_w.value = ""
+        mock_set.assert_called_with(None)
+
+
+def test_set_within_mins_updates_engine(controller):
+    controller.set_within_mins(15)
+    assert controller.within_mins == 15
+    controller.set_within_mins(None)
+    assert controller.within_mins == 0

@@ -22,6 +22,7 @@ from here_search_demo.stratified_search import (
     compute_slice_ranges,
     corridor_search,
     should_stratify,
+    slice_count,
     trim_to_remaining_route,
 )
 
@@ -50,6 +51,61 @@ def test_should_stratify_boundary():
     assert should_stratify(10_000_000, 1) is False  # limit<=1 never stratifies
     assert should_stratify(None, 10) is False
     assert should_stratify(0, 10) is False
+
+
+@pytest.mark.parametrize(
+    ("length_m", "limit", "expected"),
+    [
+        (90_000, 20, 4),  # 60 min motorway window: 20 km minimum wins
+        (290_000, 20, 14),
+        (2_000_000, 50, 20),  # capped at MAX_SLICES
+        (666_000, 5, 5),  # one slice per result
+        (39_999, 20, 1),  # shorter than two slices: no split
+        (5_000, 20, 1),
+    ],
+)
+def test_slice_count(length_m, limit, expected):
+    assert slice_count(length_m, limit) == expected
+
+
+def test_slice_count_without_minimum_length():
+    assert slice_count(90_000, 20, min_slice_length_m=0) == 20
+
+
+@pytest.mark.asyncio
+async def test_corridor_search_uses_one_call_below_two_minimum_slices():
+    waypoints = _line_waypoints(30, lat_step=0.01)  # ~32 km: 1.6 km per result passes should_stratify
+    context = RequestContext(
+        latitude=waypoints[0][0], longitude=waypoints[0][1], polyline="full", route_waypoints=waypoints, all_along=True
+    )
+    calls = []
+
+    async def _call(session, polyline, lat, lon, limit):
+        calls.append((polyline, limit))
+        return _make_response([{"id": "a"}])
+
+    await corridor_search(context=context, limit=20, single_call=_call, session=MagicMock())
+
+    assert calls == [("full", 20)]
+
+
+@pytest.mark.asyncio
+async def test_corridor_search_slices_a_90km_stretch_in_4():
+    waypoints = _line_waypoints(82, lat_step=0.01)  # ~90 km
+    context = RequestContext(
+        latitude=waypoints[0][0], longitude=waypoints[0][1], polyline="full", route_waypoints=waypoints, all_along=True
+    )
+    calls = []
+
+    async def _call(session, polyline, lat, lon, over_fetch):
+        calls.append(polyline)
+        return _make_response([{"id": f"slice{len(calls)}-item{k}"} for k in range(over_fetch)])
+
+    resp = await corridor_search(context=context, limit=20, single_call=_call, session=MagicMock())
+
+    assert len(calls) == 4
+    assert "full" not in calls
+    assert len(resp.data["items"]) == 20
 
 
 # ---------------------------------------------------------------------------

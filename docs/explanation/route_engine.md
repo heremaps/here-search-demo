@@ -24,18 +24,22 @@ OneBoxCore / OneBoxMap
 
 - Route state:
   - `start_position`, `stop_position`, `current_position`, `future_position`
-  - `width`, `mins_from_pos`
+  - `width`, `mins_from_pos`, `within_mins`
+  - `departure_time` (kept when the route is removed)
   - `ranking_mode` (`all_along`, `travel_time`)
 - Derived context:
   - `search_at_position`
-  - `route_flexpolyline`, `search_flexpolyline`
+  - `route_flexpolyline` (the drawn route), `search_flexpolyline` and `search_waypoints`
+    (the searched corridor: the whole route, or the `within min` window)
+  - `departure_time_at(position)`: trip start plus the driving time to *position*
   - `route_summary_length`, `waypoints_count`
 - Routing data retrieval and cache management:
   - `update_route_attributes()`
   - `_route_cache` reuse
 - Route option mutators:
   - `set_route_start`, `set_route_stop`, `set_current_position`
-  - `set_route_width`
+  - `set_route_width`, `set_mins_from_pos`, `set_within_mins`
+  - `set_departure_time` (empties the route cache, so the route is fetched again)
   - Ranking options via the `all_along` / `minimal_detour` properties
 
 ### Why it exists
@@ -66,7 +70,7 @@ OneBoxCore / OneBoxMap
 2. `RouteController` updates `RouteEngine`.
 3. `RouteEngine` refreshes route attributes and cache.
 4. `RouteController` renders/updates map layers, reading engine state through its delegating properties.
-5. `OneBoxMap._get_context()` reads route-derived fields (`polyline`, `width`, `all_along`, `search_at_position`, `current_waypoints`) for search requests.
+5. `OneBoxMap._get_context()` reads route-derived fields (`polyline`, `width`, `all_along`, `search_at_position`, `search_waypoints`) for search requests.
 
 ## Detour re-ranking interaction
 
@@ -101,10 +105,11 @@ route-aware post-processing step: `TextSearchEvent`/`PlaceTaxonomySearchEvent`
 `api.discover`/`api.browse` directly. It only stratifies when
 `RequestContext.all_along` is set — a default-relevance corridor search
 always goes through as a single call. When it is set, it reads
-`RequestContext.route_waypoints` (populated from `RouteEngine.current_waypoints`,
+`RequestContext.route_waypoints` (populated from `RouteEngine.search_waypoints`,
 delegated through `RouteController` like every other route-derived field) to
 decide whether a single whole-route corridor call is dense enough, or
-whether the remaining route — from the search position to the destination —
+whether the remaining route — from the search position to the destination,
+or to the end of the `within min` window —
 should be split into slices searched in parallel and merged with quota
 redistribution.
 

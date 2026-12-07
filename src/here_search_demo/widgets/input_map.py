@@ -259,7 +259,7 @@ class PositionMap(ViewportMixin, BaseLayerMixin, Map):
                 popup_css,
                 close_btn,
                 map_action_selection_w,
-                *widgets,  # width and min from pos widgets
+                *widgets,  # width, min from pos, within min and departure widgets
                 map_action_checkbox_w,
             ],
             layout=Layout(

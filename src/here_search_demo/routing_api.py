@@ -112,12 +112,16 @@ class RoutingOptions:
     :ivar transport_mode: value of the ``transportMode`` parameter
     :ivar return_fields: values joined into the ``return`` parameter
     :ivar spans: values joined into the ``spans`` parameter, or ``None``
+    :ivar departure_time: value of the ``departureTime`` parameter: an RFC 3339
+        date-time for predictive traffic at that time, ``"any"`` for no
+        time-dependent traffic, or ``None`` to let the API use the current time
     """
 
     transport_mode: str = "car"
     routing_mode: str = "fast"
     return_fields: Sequence[str] = ("summary", "polyline")
     spans: Sequence[str] | None = None
+    departure_time: str | None = None
 
 
 def _decode_points(polyline: str) -> list:
@@ -217,6 +221,8 @@ class RoutingAPI:
         spans = spans if spans is not None else self.options.spans
         if spans:
             params["spans"] = ",".join(spans)
+        if self.options.departure_time:
+            params["departureTime"] = self.options.departure_time
         via_waypoints = as_waypoints(via)
         if via_waypoints:
             params["via"] = [str(waypoint) for waypoint in via_waypoints]

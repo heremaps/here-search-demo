@@ -16,6 +16,7 @@ from ipywidgets import HTML
 
 from ..entity.intent import ActionIntent, SearchIntent
 from ..entity.response import Response
+from ..route_cache import route_cache_key
 from .state import MapState, SearchState
 from .input_map import PositionMap
 from .output_details import DetailsMixin
@@ -147,7 +148,7 @@ class ResponseMap(PositionMap, DetailsMixin, LabelsMixin):
 
         # Fallback for items displayed without a _detour annotation.
         position = item_data.get("position", {})
-        start_position = self.route.search_at_position or self.route.current_position
+        start_position = self.route.search_at_position
         if start_position is None:
             return
         start_lat, start_lon = start_position
@@ -156,7 +157,18 @@ class ResponseMap(PositionMap, DetailsMixin, LabelsMixin):
         stop_lat, stop_lon = self.route.stop_position
         if via_lat is None or via_lon is None or stop_lat is None or stop_lon is None:
             return
-        cache_key = "via", start_lat, start_lon, via_lat, via_lon, stop_lat, stop_lon
+        # The same key DetourRanker cached the route under: its departure time is the time the car
+        # reaches the search position.
+        cache_key = route_cache_key(
+            "via",
+            self.route.departure_time_at_search_position(),
+            start_lat,
+            start_lon,
+            via_lat,
+            via_lon,
+            stop_lat,
+            stop_lon,
+        )
         cached = self.route._route_cache.get(cache_key)
         if isinstance(cached, tuple):
             _, _, poly_to, _, _, poly_from = cached

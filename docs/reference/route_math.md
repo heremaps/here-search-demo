@@ -57,6 +57,28 @@ The final position is interpolated linearly inside the segment that straddles
 it, and clamped to the last waypoint when the target lies beyond the end of the
 route.
 
+## `within min` window
+
+With $t_c$ the elapsed time at the search centre (`pos on route` moved by
+`min from pos`) and $N$ the `within min` value, the searched part of the route
+is the waypoints driven in
+
+```math
+t_c \le t \le t_c + 60\,N\ \text{s}
+```
+
+The start is the waypoint closest to the search centre. The end is the
+waypoint closest to the position at $t_c + 60N$, found with the same
+span interpolation as `min from pos`, and looked for only after the start so a
+route passing twice near the same place is not cut short. Past the destination,
+the window ends at the last waypoint.
+
+This sub-polyline replaces the whole route as the Search API corridor, and as
+the route that **all along** slices. When **travel time** is on, results whose
+`at → result` duration is above $60N$ seconds are dropped as well.
+
+![The within min window on a route](../route_window.svg)
+
 ## Detour reranking
 
 Each result gets an *excursion distance*: the distance `at → result` plus
@@ -82,14 +104,25 @@ a default-relevance corridor search always uses a single whole-route call,
 since only excursion-distance ranking is prone to bunching every result near
 one end of the route.
 
-A single corridor call is split into $n = \min(\text{limit}, 20)$
-equal-distance slices whenever the *remaining* route — from the search
-position to the destination, not the full route — is long enough relative to
-the number of requested results:
+A single corridor call is split into equal-distance slices whenever the
+*remaining* route — from the search position to the destination, not the full
+route, or only the **within min** window — is long enough relative to the
+number of requested results:
 
 ```math
 \frac{D_{\text{remaining}}}{\text{limit}} > 1000\ \text{m}
 ```
+
+The number of slices is capped by the result count, by 20, and by a minimum
+slice length of 20&nbsp;km:
+
+```math
+n = \min\left(\text{limit},\ 20,\ \left\lfloor \frac{D_{\text{remaining}}}{20\ \text{km}} \right\rfloor\right)
+```
+
+When $n \le 1$, for a stretch shorter than 40&nbsp;km, a single call is made.
+A 60-minute motorway window of about 90&nbsp;km gets 4 slices; a 290&nbsp;km
+trip gets 14.
 
 Each slice boundary is found by walking the cumulative great-circle
 ([haversine][haversine-wiki]) distance along the remaining route and cutting

@@ -8,6 +8,7 @@
 ###############################################################################
 
 import asyncio
+from collections.abc import Mapping
 
 from IPython.display import HTML, Code as ICode, JSON as IJSON, display as Idisplay
 from ipywidgets import Output, VBox, Widget
@@ -17,6 +18,18 @@ from here_search_demo.http import IS_BROWSER_RUNTIME
 from here_search_demo.entity.intent import SearchIntent
 from here_search_demo.entity.response import Response
 from here_search_demo.widgets.state import SearchState, _get_vicinity
+
+
+def _to_plain(value):
+    """Return a deep, mutable copy made of plain dicts and lists.
+
+    ``Response.data`` may hold read-only ``MappingProxyType`` views, which ``orjson`` cannot serialize.
+    """
+    if isinstance(value, Mapping):
+        return {k: _to_plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_to_plain(v) for v in value]
+    return value
 
 
 class SearchResultList(VBox):
@@ -98,7 +111,7 @@ class SearchResultJson(SearchResultList):
 
     def _display(self, resp: Response, intent: SearchIntent | None = None) -> Widget:
         out: Output = self._next_output()
-        data = orjson.loads(resp.raw) if resp.raw is not None else resp.data
+        data = orjson.loads(resp.raw) if resp.raw is not None else _to_plain(resp.data)
         # Inject _vicinity into the fresh JSON copy.  When a state reference is
         # available and has already been hydrated for this response (caller
         # guarantees result_buttons_w.display runs first), copy the pre-computed

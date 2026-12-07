@@ -357,3 +357,63 @@ async def test_rerank_routing_preserves_response_metadata():
 
     assert result.req is original_req
     assert result.x_headers is original_headers
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("departure_time", [None, "2026-12-07T08:10:00+01:00"])
+async def test_detour_ranker_sends_departure_time_when_set(departure_time):
+    ranker = DetourRanker(
+        credentials=MagicMock(token="test-token"),
+        at_pos=(52.40, 12.80),
+        stop_pos=(52.06, 11.93),
+        departure_time=departure_time,
+    )
+    sent = []
+    payload = {
+        "routes": [
+            {
+                "sections": [
+                    {"summary": {"duration": 30, "length": 500}, "polyline": "p1"},
+                    {"summary": {"duration": 45, "length": 700}, "polyline": "p2"},
+                ]
+            }
+        ]
+    }
+
+    async def fake_send(session, request):
+        sent.append(request.params)
+        return Response(req=request, data=payload, x_headers={})
+
+    with patch.object(ranker.routing_api, "send", side_effect=fake_send):
+        await ranker._get_route_summary(MagicMock(), 52.0, 13.0, 52.1, 13.1, headers={})
+        await ranker.get_route_with_via(MagicMock(), 52.0, 13.0, 52.05, 13.05, 52.1, 13.1, headers={})
+
+    assert [params.get("departureTime") for params in sent] == [departure_time, departure_time]
+    # The cached routes are keyed by the departure time they were fetched for.
+    assert set(ranker._route_cache) == {
+        ("summary", departure_time, 52.0, 13.0, 52.1, 13.1),
+        ("via", departure_time, 52.0, 13.0, 52.05, 13.05, 52.1, 13.1),
+    }
+
+
+@pytest.mark.asyncio
+async def test_rerank_drops_items_beyond_max_dur_to():
+    ranker = _make_ranker()
+    resp = _make_response(
+        [
+            {"title": "near", "position": {"lat": 52.3, "lng": 12.5}},
+            {"title": "far", "position": {"lat": 52.2, "lng": 12.3}},
+        ]
+    )
+    summary = (3000, 60_000, "p")
+    detours = [(600, 9_000, "a", 2500, 52_000, "b"), (1500, 20_000, "c", 1600, 41_000, "d")]
+
+    async def fake_retrieve(_waypoints):
+        return summary, detours
+
+    with patch.object(ranker, "retrieve_detours", side_effect=fake_retrieve):
+        all_items = await ranker.rerank(resp)
+        within = await ranker.rerank(resp, max_dur_to=20 * 60)
+
+    assert [item["title"] for item in all_items.data["items"]] == ["near", "far"]
+    assert [item["title"] for item in within.data["items"]] == ["near"]

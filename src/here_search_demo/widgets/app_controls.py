@@ -94,6 +94,11 @@ class OneBoxControlsMixin:
         self._orig_set_mins_from_pos(mins)
         self._clear_results_on_route_change()
 
+    def _set_within_mins_with_clear_results(self, mins: int | None):
+        """Update the "within min" window and clear displayed results, which may lie outside it."""
+        self._orig_set_within_mins(mins)
+        self._clear_results_on_route_change()
+
     def _clear_results_on_route_change(self, route=None):
         self.map_w.clear_results()
         self.result_buttons_w._inner_box.children = ()

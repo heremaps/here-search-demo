@@ -20,8 +20,8 @@ Demo documentation with interactive notebooks is available [here][docs].
 
 <table>
   <tr>
-    <td><img src="https://github.com/heremaps/here-search-demo/raw/main/docs/screenshot_ta.jpg"/></td>
-    <td><img src="https://github.com/heremaps/here-search-demo/raw/main/docs/screenshot_fuel.jpg"/></td>
+    <td><img width="500" src="https://github.com/heremaps/here-search-demo/raw/main/docs/screenshot_ta.jpg"/></td>
+    <td><img width="500" src="https://github.com/heremaps/here-search-demo/raw/main/docs/screenshot_fuel.jpg"/></td>
   </tr>
   <tr>
     <td><img width="500" src="https://github.com/heremaps/here-search-demo/raw/main/docs/screenshot_traveltime.jpg"/></td>
@@ -67,7 +67,7 @@ Demo documentation with interactive notebooks is available [here][docs].
    ```
 3. Build the JupyterLite static page:
    ```shell
-   ./lite-build.sh
+   jupyterlite_build/xeus.sh
    ```
 4. Build the docs page:
    ```shell
@@ -82,7 +82,6 @@ Demo documentation with interactive notebooks is available [here][docs].
    ```shell
    python -m jupyterlab notebooks
    ``` 
-
 
 ## License
 

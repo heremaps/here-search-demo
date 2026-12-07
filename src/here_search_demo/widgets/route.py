@@ -13,7 +13,8 @@ from typing import TYPE_CHECKING, Any, Callable
 from traitlets.utils.bunch import Bunch
 
 from ..auth import Credentials
-from ..route_engine import RouteEngine
+from ..route_engine import RouteEngine, parse_departure_time
+from ..route_cache import route_cache_key
 from .route_geometry import build_corridor, haversine_m  # noqa: F401 – available to callers
 
 if TYPE_CHECKING:
@@ -75,6 +76,9 @@ class RouteController(RouteDrawMixin):
     future_position = _engine_property("future_position")
     width = _engine_property("width")
     mins_from_pos = _engine_property("mins_from_pos")
+    departure_time = _engine_property("departure_time")
+    within_mins = _engine_property("within_mins")
+    search_waypoints = _engine_property("search_waypoints")
     ranking_mode = _engine_property("ranking_mode")
     route_flexpolyline = _engine_property("route_flexpolyline")
     search_flexpolyline = _engine_property("search_flexpolyline")
@@ -200,10 +204,32 @@ class RouteController(RouteDrawMixin):
         else:
             self.acquisition_task = asyncio.create_task(self.draw_corridor())
 
+    def set_within_mins(self, mins: int | None):
+        """Search only the *mins* driving minutes after the search centre; ``None`` = to the destination."""
+        self.engine.set_within_mins(mins)
+        self.clear_detour_routes()
+
+    def set_departure_time(self, departure_time: str | None):
+        """Set the route start time for predictive traffic and fetch the route again.
+
+        :param departure_time: a ``departureTime`` value, see
+            :func:`~here_search_demo.route_engine.parse_departure_time`
+        """
+        if not self.engine.set_departure_time(departure_time):
+            return
+        self.clear_detour_routes()
+        if self.has_all_route_properties():
+            self.acquisition_task = asyncio.create_task(self.draw_corridor())
+
+    def departure_time_at_search_position(self) -> str | None:
+        """Return the ``departureTime`` of routes starting at ``search_at_position``."""
+        return self.engine.departure_time_at(self.search_at_position)
+
     def modify_corridor_width(self):
         # Change the width of an already drawn route
-        cache_key = (
+        cache_key = route_cache_key(
             "route",
+            self.departure_time,
             self.start_position[0],
             self.start_position[1],
             self.stop_position[0],
@@ -290,6 +316,28 @@ class RouteController(RouteDrawMixin):
         mins_w.observe(on_mins_change, names="value")
         return mins_w
 
+    def build_within_mins_text_w(self):
+        within_w = Text(
+            description="within min:",
+            placeholder="minutes",
+            value=str(self.within_mins) if self.within_mins else "",
+            continuous_update=False,
+            tooltip="Only results beside the next N driving minutes of the route after the search centre; "
+            "with travel time, only results reachable within N minutes. Empty: up to the destination",
+            layout=Layout(width="155px"),
+            style={"description_width": "85px"},
+        )
+
+        def on_within_change(change: Bunch):
+            try:
+                mins = int(change["new"]) if change["new"].strip() else None
+            except ValueError:
+                mins = None
+            self.set_within_mins(mins)
+
+        within_w.observe(on_within_change, names="value")
+        return within_w
+
     def build_width_text_w(self):
         width_w = Text(
             description="width:",
@@ -310,8 +358,37 @@ class RouteController(RouteDrawMixin):
         width_w.observe(on_width_change, names="value")
         return width_w
 
+    def build_departure_text_w(self):
+        departure_w = Text(
+            description="depart:",
+            placeholder="now",
+            value=self.departure_time or "",
+            continuous_update=False,
+            tooltip="Route start time for predictive traffic: an ISO date-time such as "
+            "2026-12-07T08:00, 'any' for no traffic, or empty for now",
+            # The popup is 160px wide: a shorter label leaves room for a date-time.
+            layout=Layout(width="155px"),
+            style={"description_width": "50px"},
+        )
+
+        def on_departure_change(change: Bunch):
+            try:
+                departure_time = parse_departure_time(change["new"])
+            except ValueError:
+                # Keep the previous value while the input is not a date-time.
+                return
+            self.set_departure_time(departure_time)
+
+        departure_w.observe(on_departure_change, names="value")
+        return departure_w
+
     def get_text_widgets(self):
-        return [self.build_width_text_w(), self.build_mins_from_pos_text_w()]
+        return [
+            self.build_width_text_w(),
+            self.build_mins_from_pos_text_w(),
+            self.build_within_mins_text_w(),
+            self.build_departure_text_w(),
+        ]
 
     def on_drawn(self, callback: Callable[["RouteController"], None]) -> None:
         """Register *callback* to be called each time a route is fully drawn.

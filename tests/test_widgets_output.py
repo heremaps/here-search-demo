@@ -375,7 +375,7 @@ def test_response_map_click_result_uses_future_position_for_detour_lookup(monkey
         fmap.route, "draw_detour_routes", lambda route_from, route_to: drawn.append((route_from, route_to))
     )
 
-    fmap.route._route_cache[("via", 48.81, 2.31, 1, 2, 48.9, 2.4)] = (10, 100, "poly_to", 20, 200, "poly_from")
+    fmap.route._route_cache[("via", None, 48.81, 2.31, 1, 2, 48.9, 2.4)] = (10, 100, "poly_to", 20, 200, "poly_from")
 
     fmap.click_result(0, emit_action=False, recenter=False, show_details=False)
 
@@ -423,3 +423,15 @@ def test_response_map_click_result_draws_detour_from_item_annotation(monkeypatch
     fmap.click_result(0, emit_action=False, recenter=False, show_details=False)
 
     assert drawn == [("annotated_from", "annotated_to")]
+
+
+def test_search_result_list_display_serializes_mappingproxy_data(monkeypatch):
+    from here_search_demo.entity.response_data import make_response
+    from here_search_demo.widgets import output_json
+
+    monkeypatch.setattr(output_json, "IS_BROWSER_RUNTIME", True)
+    data = make_response({"items": [{"title": "A", "position": {"lat": 1.0, "lng": 2.0}}]})
+    resp = Response(req=None, data=data, x_headers={}, raw=None)
+    widget = output_json.SearchResultJson()
+    widget._display(resp)
+    assert "_vicinity" not in data["items"][0]  # shared source data is left untouched

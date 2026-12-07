@@ -44,7 +44,7 @@ source_suffix = {
     '.md': 'markdown',
 }
 
-exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
+exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store', 'internal']
 
 html_static_path = ['_static']
 html_css_files = ['custom.css']

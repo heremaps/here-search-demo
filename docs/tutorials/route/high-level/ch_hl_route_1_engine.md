@@ -28,7 +28,7 @@ For the end-user behaviour, see [Search Along the Route](../../../guides/route_s
 
 ```{eval-rst}
 .. autoclass:: here_search_demo.route_engine.RouteEngine
-   :members: update_route_attributes, set_route_start, set_route_stop, set_current_position, set_mins_from_pos, set_route_width, build_flexpolyline, search_at_position, minimal_detour
+   :members: update_route_attributes, set_route_start, set_route_stop, set_current_position, set_mins_from_pos, set_within_mins, set_departure_time, departure_time_at, set_route_width, build_flexpolyline, search_at_position, minimal_detour
    :no-index:
 
 .. autofunction:: here_search_demo.widgets.route_geometry.build_corridor

@@ -113,6 +113,10 @@ This page centralizes the public API surface used by the demo and notebooks.
    :members:
    :show-inheritance:
 
+.. autofunction:: here_search_demo.route_engine.parse_departure_time
+
+.. autofunction:: here_search_demo.route_engine.shift_departure_time
+
 .. autoclass:: here_search_demo.ranking.RankingMode
    :members:
    :show-inheritance:
@@ -122,11 +126,11 @@ This page centralizes the public API surface used by the demo and notebooks.
    :show-inheritance:
 
 .. automodule:: here_search_demo.stratified_search
-   :members: should_stratify, compute_slice_ranges, merge_with_quota_redistribution, corridor_search
+   :members: should_stratify, slice_count, compute_slice_ranges, merge_with_quota_redistribution, corridor_search
    :show-inheritance:
 
 .. automodule:: here_search_demo.widgets.route_geometry
-   :members: build_corridor, simplify_polyline, elapsed_sec_at_position, position_at_x_sec_ahead, haversine_m
+   :members: build_corridor, simplify_polyline, elapsed_sec_at_position, position_at_x_sec_ahead, route_window, haversine_m
 
 .. autoclass:: here_search_demo.widgets.output_json.SearchResultJson
    :members:

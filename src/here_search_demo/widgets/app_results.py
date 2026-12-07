@@ -108,16 +108,18 @@ class OneBoxResultsMixin:
         route = self.map_w.route
         ranker = DetourRanker(
             credentials=self.credentials,
-            at_pos=route.search_at_position or route.current_position,
+            at_pos=route.search_at_position,
             stop_pos=route.stop_position,
             on_routing_request=self._increment_routing_api_calls,
             route_cache=self.map_w.route._route_cache,
+            departure_time=route.departure_time_at_search_position(),
         )
         try:
             reranked_resp = await ranker.rerank(
                 resp,
                 all_along=route.all_along,
                 # max_excursion=route.width * 3
+                max_dur_to=route.within_mins * 60 if route.within_mins else None,
             )
         except Exception:
             self.logger.exception("Minimal-detour reranking failed; falling back to original order")

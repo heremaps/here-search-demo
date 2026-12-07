@@ -10,7 +10,8 @@
 
 set -e
 
-ROOT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd -P)
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
+ROOT_DIR=$(cd "$SCRIPT_DIR/.." && pwd -P)
 
 WORKSPACE="$ROOT_DIR/workspace"
 XEUS_ROOT_PREFIX="$WORKSPACE/_xeus-prefix-root"
@@ -57,58 +58,50 @@ printf '%b\n' "${YELLOW}Add credentials${NC}"
 cp "$NOTEBOOKS_DIR"/credentials.properties.txt "$CONTENT_DIR"/
 
 printf '%b\n' "${YELLOW}Build Xeus prefix${NC}"
-# jl-forge xeus-env replaces jupyterlite_build.xeus.create_env; it uses the same
-# xeus-python runtime, conda-forge + emscripten-forge-dev channels, platform
-# emscripten-wasm32 and env name xeus-kernels, collecting specs from pyproject.
+# jl-forge xeus-env solves the kernel environment (xeus-python runtime + the pyproject
+# dependencies) for emscripten-wasm32 from jl-forge's default conda channels.
 jl-forge xeus-env \
 	--root-prefix "$XEUS_ROOT_PREFIX" \
 	--pyproject "$ROOT_DIR/pyproject.toml"
 
 # jl-forge xeus-mount derives the in-kernel site-packages path from the Python
-# actually installed in the prefix (no hard-coded python3.13), replacing the
-# former literal --XeusAddon.mounts value.
+# actually installed in the prefix, so the mount path is never hard-coded.
 MOUNT=$(jl-forge xeus-mount "$ROOT_DIR/src/here_search_demo" --prefix "$XEUS_KERNELS_DIR")
+# empack config that leaves out files a browser kernel never uses (tests, headers, ...).
+EMPACK_CONFIG=$(jl-forge xeus-pack-config --out "$WORKSPACE/empack.yml")
 
 printf '%b\n' "${YELLOW}Build JupyterLite site${NC}"
+# Built from its own directory: jupyter lite build keeps its doit database in the working directory.
 pushd "$WORKSPACE" >/dev/null
 jupyter lite build --apps notebooks --apps voici --apps tree --apps edit --apps lab \
 	--contents "$CONTENT_DIR"/ \
 	--output-dir "$PUBLIC_DIR" \
 	--XeusAddon.prefix="$XEUS_KERNELS_DIR" \
+	--XeusAddon.empack_config="$EMPACK_CONFIG" \
 	--XeusAddon.mount_jupyterlite_content=True \
 	--XeusAddon.mounts="$MOUNT"
+popd >/dev/null
+
+printf '%b\n' "${YELLOW}Check widget extensions${NC}"
+# Fails the build if a federated extension the widgets need was not copied into the site
+# (the site would build fine but its widgets would fail in the browser).
+jl-forge extensions "$PUBLIC_DIR" \
+	--require anywidget \
+	--require jupyter-leaflet \
+	--require @jupyter-widgets/jupyterlab-manager
 
 printf '%b\n' "${YELLOW}Reduce site size${NC}"
-(
-	cd "$PUBLIC_DIR"
-	zip -qr - . 2>/dev/null | wc -c | awk '{printf "%.1f MB\n",$1/1024/1024}'
-)
-find "$PUBLIC_DIR"/build -type f -name '*.js.map' -delete
-find "$PUBLIC_DIR/build" -type f -name '*.css.map' -delete
-(
-	cd "$PUBLIC_DIR"
-	zip -qr - . 2>/dev/null | wc -c | awk '{printf "%.1f MB\n",$1/1024/1024}'
-)
+find "$PUBLIC_DIR"/build -type f \( -name '*.js.map' -o -name '*.css.map' \) -delete
+# Serve from the site the files it would otherwise fetch from other hosts at run time
+# (the conda-to-PyPI mapping the xeus kernel loads at start, Voici's Font Awesome).
+jl-forge self-host "$PUBLIC_DIR"
+# Hardlink identical files, stored once on disk. Run it last: a later in-place
+# edit would change every linked copy.
+jl-forge dedup "$PUBLIC_DIR"
+# GitHub Pages limit: 1 GB, every hardlinked copy counted in full.
+jl-forge size "$PUBLIC_DIR" --max 1G
 echo "Top 10 largest packages:"
-(
-	cd "$PUBLIC_DIR"/
-	ls -lS xeus/xeus-kernels/kernel_packages/* | head -10
-)
+ls -lS "$PUBLIC_DIR"/xeus/xeus-kernels/kernel_packages/* | head -10
 
-popd >/dev/null
+jl-forge urls "$PUBLIC_DIR"
 deactivate
-
-echo ""
-echo "Serve locally:"
-echo "python -m http.server 8000 --directory $PUBLIC_DIR 2>/dev/null"
-echo ""
-echo "JupyterLab UI:"
-echo "http://localhost:8000/lab/"
-echo ""
-echo "Notebook UI:"
-echo "http://localhost:8000/tree/"
-echo "http://localhost:8000/notebooks/index.html?path=demo.ipynb"
-echo ""
-echo "Voici app:"
-echo "http://localhost:8000/voici/render/basic-demo.html"
-echo ""

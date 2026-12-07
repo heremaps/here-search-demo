@@ -17,6 +17,7 @@ from ipywidgets import HTML
 from shapely import Polygon as ShapelyPolygon
 from shapely.geometry import mapping
 
+from ..route_engine import RouteSuperseded
 from .route_geometry import build_corridor
 
 
@@ -25,7 +26,11 @@ class RouteDrawMixin:
 
     async def draw_corridor(self):
         try:
-            cached = await self.update_route_attributes()
+            try:
+                cached = await self.update_route_attributes()
+            except RouteSuperseded:
+                # A newer fetch (new start, stop or departure time) draws the current route.
+                return
 
             # Recompute current_position (may shift by mins_from_pos) before the map widgets
             # are rendered so draw_current_position() places the marker at the correct spot.

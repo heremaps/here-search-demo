@@ -30,6 +30,7 @@ from typing import Any
 from here_search_demo.auth import Credentials
 from here_search_demo.entity.response import Response
 from here_search_demo.http import HTTPSession
+from here_search_demo.route_cache import departure_params, route_cache_key
 from here_search_demo.routing_api import RoutingAPI, Waypoint
 
 logger = logging.getLogger(__name__)
@@ -84,6 +85,11 @@ class DetourRanker:
     routing_api:
         Optional :class:`~here_search_demo.routing_api.RoutingAPI` instance;
         one is created from *credentials* when omitted.
+    departure_time:
+        Optional ``departureTime`` of the detour routes, i.e. the time the car
+        is at *at_pos* (see
+        :meth:`~here_search_demo.route_engine.RouteEngine.departure_time_at`).
+        ``None`` lets the Routing API use the current time.
     """
 
     routing_return_fields = ("summary", "polyline")
@@ -96,6 +102,7 @@ class DetourRanker:
         on_routing_request: Callable[[], None] | None = None,
         route_cache: dict | None = None,
         routing_api: RoutingAPI | None = None,
+        departure_time: str | None = None,
     ):
         self.credentials = credentials
         self.at_pos = at_pos
@@ -103,6 +110,7 @@ class DetourRanker:
         self.on_routing_request = on_routing_request
         self._route_cache = route_cache if route_cache is not None else {}
         self.routing_api = routing_api or RoutingAPI(credentials=credentials)
+        self.departure_time = departure_time
 
     async def _get_route_summary(
         self,
@@ -119,7 +127,7 @@ class DetourRanker:
         displayed directly when the user interacts with the result.
         """
 
-        cache_key = ("summary", start_lat, start_lon, stop_lat, stop_lon)
+        cache_key = route_cache_key("summary", self.departure_time, start_lat, start_lon, stop_lat, stop_lon)
         cached = self._route_cache.get(cache_key)
         if cached:
             return cached
@@ -131,6 +139,7 @@ class DetourRanker:
             destination=(stop_lat, stop_lon),
             return_fields=type(self).routing_return_fields,
             x_headers=headers,
+            **departure_params(self.departure_time),
         )
         # A direct route can still hold several sections (ferry crossings, ...).
         section = RoutingAPI.merge_sections(RoutingAPI.sections(response))
@@ -158,7 +167,9 @@ class DetourRanker:
             - dur_to, dist_to, poly_to: segment from start to via
             - dur_from, dist_from, poly_from: segment from via to stop
         """
-        cache_key = "via", start_lat, start_lon, via_lat, via_lon, stop_lat, stop_lon
+        cache_key = route_cache_key(
+            "via", self.departure_time, start_lat, start_lon, via_lat, via_lon, stop_lat, stop_lon
+        )
         cached = self._route_cache.get(cache_key)
         if cached:
             return cached
@@ -172,6 +183,7 @@ class DetourRanker:
             via=Waypoint(via_lat, via_lon, name_hint),
             return_fields=type(self).routing_return_fields,
             x_headers=headers,
+            **departure_params(self.departure_time),
         )
         # The via waypoint splits the route in two legs, but each leg can span
         # several sections when the journey changes transport mode (ferry, ...).
@@ -195,6 +207,7 @@ class DetourRanker:
         resp: Response,
         all_along: bool = False,
         max_excursion: int | None = None,
+        max_dur_to: int | None = None,
     ) -> Response:
         """Return a new :class:`~here_search_demo.entity.response.Response`
         whose items are sorted by ascending travel time.
@@ -225,6 +238,9 @@ class DetourRanker:
         max_excursion:
             Maximum allowed excursion in metres.  Items beyond this threshold
             are dropped from the reranked response.
+        max_dur_to:
+            Maximum driving time in seconds from *at_pos* to an item, e.g. the
+            "within min" window.  Items that take longer to reach are dropped.
         """
         items = list(resp.data.get("items", []))
         if not items:
@@ -253,6 +269,15 @@ class DetourRanker:
                     items[orig_idx].get("title", ""),
                     excursion,
                     max_excursion,
+                )
+                continue
+            if max_dur_to is not None and legs.dur_to > max_dur_to:
+                logger.debug(
+                    "Dropping item %d (%s): %ds to reach > max %ds",
+                    orig_idx,
+                    items[orig_idx].get("title", ""),
+                    legs.dur_to,
+                    max_dur_to,
                 )
                 continue
             annotated = self._annotate_item(items[orig_idx], legs, excursion, orig_idx)
